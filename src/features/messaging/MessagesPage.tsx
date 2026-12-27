@@ -239,6 +239,7 @@ export function MessagesPage() {
   };
   const pendingIceRef = useRef<RTCIceCandidateInit[]>([]);
   const remoteDescSetRef = useRef(false);
+  const offerSentRef = useRef(false);
   const remoteAudioRef = useRef<HTMLAudioElement>(null);
 
   async function getMedia(video: boolean) {
@@ -279,7 +280,14 @@ export function MessagesPage() {
   function wirePc(pc: RTCPeerConnection, myId: string, peerId: string) {
     pc.ontrack = (ev) => {
       console.log('[call] ontrack', ev.track.kind);
-      setRemoteStream(ev.streams[0]);
+      const stream = ev.streams[0];
+      setRemoteStream(stream);
+      // try to play remote audio immediately
+      const el = remoteAudioRef.current;
+      if (el) {
+        el.srcObject = stream;
+        void el.play().catch((e) => console.warn('remote play blocked', e));
+      }
     };
     pc.onicecandidate = (ev) => {
       if (ev.candidate && callChannelRef.current) {
@@ -314,6 +322,7 @@ export function MessagesPage() {
     setRemoteStream(null);
     pendingIceRef.current = [];
     remoteDescSetRef.current = false;
+    offerSentRef.current = false;
     if (remoteAudioRef.current) remoteAudioRef.current.srcObject = null;
     if (callChannelRef.current) {
       void supabase.removeChannel(callChannelRef.current);
@@ -348,6 +357,8 @@ export function MessagesPage() {
 
       ch.on('broadcast', { event: 'ready' }, async ({ payload }) => {
         if (payload.to !== me.id) return;
+        if (offerSentRef.current) return;
+        offerSentRef.current = true;
         try {
           const offer = await pc.createOffer();
           await pc.setLocalDescription(offer);
@@ -357,7 +368,10 @@ export function MessagesPage() {
             payload: { from: me.id, to: peerId, sdp: offer, callType: type },
           });
           console.log('[call] offer sent (on ready)');
-        } catch (e) { console.error('offer on ready', e); }
+        } catch (e) {
+          console.error('offer on ready', e);
+          offerSentRef.current = false;
+        }
       });
       ch.on('broadcast', { event: 'answer' }, async ({ payload }) => {
         if (payload.to !== me.id) return;
@@ -730,7 +744,7 @@ export function MessagesPage() {
               </>
             ) : (
               <>
-                <audio ref={remoteAudioRef} autoPlay playsInline style={{ display: 'none' }} />
+                <audio ref={remoteAudioRef} autoPlay playsInline style={{ position: 'absolute', width: 1, height: 1, opacity: 0, pointerEvents: 'none' }} />
                 <audio ref={(el) => { if (el && localStream) el.srcObject = localStream; }} autoPlay muted style={{ display: 'none' }} />
                 <div className="call-videos">
                   {call.type === 'video' ? (
