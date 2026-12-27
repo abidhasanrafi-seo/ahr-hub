@@ -90,6 +90,25 @@ export function MessagesPage() {
 
   useEffect(() => { loadConvs(); loadFriends(); }, [loadConvs, loadFriends]);
 
+  // Handle incoming call accepted from global listener
+  useEffect(() => {
+    if (!me) return;
+    const raw = sessionStorage.getItem('pendingCall');
+    if (!raw) return;
+    sessionStorage.removeItem('pendingCall');
+    try {
+      const { peerId, callType } = JSON.parse(raw);
+      if (!peerId) return;
+      // fetch caller profile
+      supabase.from('profiles').select('*').eq('id', peerId).single().then(({ data: caller }) => {
+        if (caller) void startChatByProfile(caller as Profile);
+      });
+      setCall({ active: true, type: callType === 'video' ? 'video' : 'audio', status: 'ringing', peerId });
+      // auto-accept after chat is loaded
+      setTimeout(() => { void acceptCall(); }, 2000);
+    } catch { /* ignore */ }
+  }, [me?.id]);
+
   useEffect(() => {
     const u = params.get('user');
     if (u && me) void startChatByUsername(u);
@@ -410,7 +429,7 @@ export function MessagesPage() {
           clearInterval(ringTimer);
           return;
         }
-        const inbox2 = supabase.channel(`inbox_${peerId}_${Date.now()}`);
+        const inbox2 = supabase.channel(`inbox_${peerId}`);
         void inbox2.subscribe();
         setTimeout(() => {
           void inbox2.send({
@@ -537,25 +556,10 @@ export function MessagesPage() {
     cleanupCall();
   }
 
-  // Listen for incoming ring on personal inbox
+  // Listen for call rejection on personal inbox (incoming ring handled globally)
   useEffect(() => {
     if (!me) return;
     const ch = supabase.channel(`inbox_${me.id}`);
-    ch.on('broadcast', { event: 'ring' }, async ({ payload }) => {
-      if (payload.to !== me.id) return;
-      if (callRef.current.active) return; // already in a call
-      const { data: caller } = await supabase.from('profiles').select('*').eq('id', payload.from).single();
-      if (caller) {
-        // try open chat with caller
-        try { await startChatByProfile(caller as Profile); } catch { /* ignore */ }
-      }
-      setCall({
-        active: true,
-        type: payload.callType === 'video' ? 'video' : 'audio',
-        status: 'ringing',
-        peerId: payload.from,
-      });
-    });
     ch.on('broadcast', { event: 'reject' }, ({ payload }) => {
       if (payload.to !== me.id) return;
       if (callRef.current.status === 'calling') {
