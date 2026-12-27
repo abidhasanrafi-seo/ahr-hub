@@ -17,8 +17,9 @@ export function SignupPage() {
     setError(null);
     if (!form.displayName.trim()) return setError('Display name is required');
     if (!form.username.trim()) return setError('Username is required');
-    if (!form.email.trim()) return setError('Email is required');
-    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(form.email)) return setError('Please enter a valid email address');
+    const emailTrimmed = form.email.trim();
+    if (!emailTrimmed) return setError('Email is required');
+    if (!/^[^\\s@]+@[^\\s@]+$/.test(emailTrimmed)) return setError('Please enter a valid email address');
     const uErr = validateUsername(form.username.toLowerCase());
     if (uErr) return setError(uErr);
     const pErr = validatePassword(form.password);
@@ -27,7 +28,7 @@ export function SignupPage() {
     setLoading(true);
     try {
       const { data, error: err } = await supabase.auth.signUp({
-        email: form.email,
+        email: emailTrimmed,
         password: form.password,
         options: { data: { username: form.username.toLowerCase(), display_name: form.displayName } },
       });

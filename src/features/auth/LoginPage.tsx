@@ -15,11 +15,13 @@ export function LoginPage() {
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
-    if (!email.trim()) return setError('Email is required');
+    const emailTrimmed = email.trim();
+    if (!emailTrimmed) return setError('Email is required');
+    if (!/^[^\\s@]+@[^\\s@]+$/.test(emailTrimmed)) return setError('Please enter a valid email address');
     if (!password) return setError('Password is required');
     setLoading(true);
     try {
-      const { error: err } = await supabase.auth.signInWithPassword({ email, password });
+      const { error: err } = await supabase.auth.signInWithPassword({ email: emailTrimmed, password });
       if (err) {
         console.error('[AHR Hub] Login failed:', err.message);
         setError(err.message);
