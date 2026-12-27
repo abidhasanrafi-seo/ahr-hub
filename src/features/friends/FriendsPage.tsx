@@ -16,6 +16,9 @@ export function FriendsPage() {
   const [friends, setFriends] = useState<Profile[]>([]);
   const [suggestions, setSuggestions] = useState<Profile[]>([]);
   const [loading, setLoading] = useState(true);
+  const [searchQ, setSearchQ] = useState('');
+  const [searchResults, setSearchResults] = useState<Profile[]>([]);
+  const [searching, setSearching] = useState(false);
 
   const load = useCallback(async () => {
     if (!me) return;
@@ -58,6 +61,22 @@ export function FriendsPage() {
 
   useEffect(() => { load(); }, [load]);
 
+  useEffect(() => {
+    if (!searchQ.trim() || !me) { setSearchResults([]); return; }
+    const t = setTimeout(async () => {
+      setSearching(true);
+      const { data } = await supabase
+        .from('profiles')
+        .select('*')
+        .or(`display_name.ilike.%${searchQ.trim()}%,username.ilike.%${searchQ.trim()}%`)
+        .neq('id', me.id)
+        .limit(20);
+      setSearchResults((data as Profile[]) || []);
+      setSearching(false);
+    }, 300);
+    return () => clearTimeout(t);
+  }, [searchQ, me]);
+
   async function accept(req: FriendRequest) {
     if (!me) return;
     await supabase.from('friend_requests').update({ status: 'accepted' }).eq('id', req.id);
@@ -88,6 +107,33 @@ export function FriendsPage() {
 
   return (
     <div className="page">
+      <div className="card card-pad">
+        <div className="card-title">Find People</div>
+        <input
+          className="nav-search"
+          style={{ width: '100%', maxWidth: '100%', marginBottom: 12 }}
+          placeholder="Search by name or username..."
+          value={searchQ}
+          onChange={(e) => setSearchQ(e.target.value)}
+        />
+        {searchQ.trim() && (
+          <div style={{ marginBottom: 12 }}>
+            {searching && <div className="muted">Searching...</div>}
+            {searchResults.length === 0 && !searching && <div className="muted">No users found.</div>}
+            {searchResults.map((p) => (
+              <div key={p.id} className="list-item">
+                <Avatar url={p.avatar_url} name={p.display_name} size={40} />
+                <div style={{ flex: 1 }}>
+                  <Link to={`/profile/${p.username}`} style={{ fontWeight: 700 }}>{p.display_name}</Link>
+                  <div className="muted">@{p.username}</div>
+                </div>
+                <Link to={`/messages?user=${p.username}`}><Button size="sm" variant="secondary">Message</Button></Link>
+                <Button size="sm" onClick={() => addSuggestion(p)}>➕ Add</Button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
       <div className="card card-pad">
         <div className="card-title">Friends</div>
         <div className="tabs" style={{ marginBottom: 0, border: 'none' }}>
@@ -140,6 +186,7 @@ export function FriendsPage() {
                 <div className="muted">@{f.username}</div>
               </div>
               <Button size="sm" onClick={() => addSuggestion(f)}>➕ Add</Button>
+              <Link to={`/messages?user=${f.username}`}><Button size="sm" variant="secondary">Message</Button></Link>
             </div>
           ))}
         </div>

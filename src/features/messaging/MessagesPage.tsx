@@ -643,6 +643,7 @@ export function MessagesPage() {
           <>
             <div className="chat-header">
               <div className="row" style={{ gap: 10 }}>
+                <button className="icon-btn" onClick={() => setActive(null)} aria-label="Back" style={{ display: 'none' }} id="mobile-back-btn">←</button>
                 <div style={{ position: 'relative' }}>
                   <Avatar url={other?.avatar_url} name={other?.display_name || '?'} size={40} />
                   <span className="online-dot" />

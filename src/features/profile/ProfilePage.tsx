@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { supabase } from '../../lib/supabase';
 import type { Post, Profile } from '../../lib/types';
@@ -13,6 +13,7 @@ import { timeAgo } from '../../lib/utils';
 export function ProfilePage() {
   const { username } = useParams<{ username: string }>();
   const { profile: me } = useAuth();
+  const nav = useNavigate();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [posts, setPosts] = useState<Post[]>([]);
   const [loading, setLoading] = useState(true);
@@ -153,9 +154,12 @@ export function ProfilePage() {
               ) : (
                 <>
                   {friendStatus === 'none' && <Button onClick={sendRequest}>➕ Add friend</Button>}
+                  {friendStatus === 'none' && <Button variant="secondary" onClick={() => nav(`/messages?user=${profile.username}`)}>💬 Message</Button>}
                   {friendStatus === 'pending_sent' && <Button variant="secondary" disabled>Request sent</Button>}
                   {friendStatus === 'pending_recv' && <Button onClick={acceptRequest}>✅ Accept request</Button>}
+                  <Button variant="secondary" onClick={() => nav(`/messages?user=${profile.username}`)}>💬 Message</Button>
                   {friendStatus === 'friends' && <Button variant="secondary" onClick={unfriend}>Unfriend</Button>}
+                  <Button variant="secondary" onClick={() => nav(`/messages?user=${profile.username}`)}>💬 Message</Button>
                   <Button variant="secondary" onClick={toggleFollow}>Follow</Button>
                 </>
               )}
