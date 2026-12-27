@@ -15,11 +15,23 @@ export function LoginPage() {
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
+    if (!email.trim()) return setError('Email is required');
+    if (!password) return setError('Password is required');
     setLoading(true);
-    const { error: err } = await supabase.auth.signInWithPassword({ email, password });
-    setLoading(false);
-    if (err) setError(err.message);
-    else nav('/');
+    try {
+      const { error: err } = await supabase.auth.signInWithPassword({ email, password });
+      if (err) {
+        console.error('[AHR Hub] Login failed:', err.message);
+        setError(err.message);
+      } else {
+        nav('/');
+      }
+    } catch (e) {
+      console.error('[AHR Hub] Login network error:', e);
+      setError('Unable to connect to the server. Please check your internet connection and try again.');
+    } finally {
+      setLoading(false);
+    }
   }
 
   return (

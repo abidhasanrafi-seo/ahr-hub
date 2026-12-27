@@ -15,29 +15,42 @@ export function SignupPage() {
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
+    if (!form.displayName.trim()) return setError('Display name is required');
+    if (!form.username.trim()) return setError('Username is required');
+    if (!form.email.trim()) return setError('Email is required');
+    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(form.email)) return setError('Please enter a valid email address');
     const uErr = validateUsername(form.username.toLowerCase());
     if (uErr) return setError(uErr);
     const pErr = validatePassword(form.password);
     if (pErr) return setError(pErr);
     if (form.password !== form.confirm) return setError('Passwords do not match');
     setLoading(true);
-    const { data, error: err } = await supabase.auth.signUp({
-      email: form.email,
-      password: form.password,
-      options: { data: { username: form.username.toLowerCase(), display_name: form.displayName || form.username } },
-    });
-    setLoading(false);
-    if (err) return setError(err.message);
-    // update profile username via trigger already handles insert; ensure display name
-    if (data.user) {
-      await supabase.from('profiles').upsert({
-        id: data.user.id,
-        username: form.username.toLowerCase(),
-        display_name: form.displayName || form.username,
+    try {
+      const { data, error: err } = await supabase.auth.signUp({
+        email: form.email,
+        password: form.password,
+        options: { data: { username: form.username.toLowerCase(), display_name: form.displayName } },
       });
+      if (err) {
+        console.error('[AHR Hub] Signup failed:', err.message);
+        return setError(err.message);
+      }
+      if (data.user) {
+        const { error: upErr } = await supabase.from('profiles').upsert({
+          id: data.user.id,
+          username: form.username.toLowerCase(),
+          display_name: form.displayName,
+        });
+        if (upErr) console.error('[AHR Hub] Profile upsert failed:', upErr.message);
+      }
+      if (data.session) nav('/');
+      else setSent(true);
+    } catch (e) {
+      console.error('[AHR Hub] Signup network error:', e);
+      setError('Unable to connect to the server. Please check your internet connection and try again.');
+    } finally {
+      setLoading(false);
     }
-    if (data.session) nav('/');
-    else setSent(true);
   }
 
   if (sent) {
