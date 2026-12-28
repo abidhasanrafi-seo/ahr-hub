@@ -41,7 +41,7 @@ export function LoginPage() {
       <div className="auth-card">
         <div className="auth-logo">AHR Hub</div>
         <p className="auth-sub">Connect with friends and the world around you.</p>
-        <form onSubmit={onSubmit}>
+        <form onSubmit={onSubmit} noValidate>
           <Input label="Email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" />
           <Input label="Password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="current-password" />
           {error && <div className="error-text" style={{ marginBottom: 10 }}>{error}</div>}

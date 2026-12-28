@@ -72,7 +72,7 @@ export function SignupPage() {
       <div className="auth-card">
         <div className="auth-logo">AHR Hub</div>
         <p className="auth-sub">It's quick and easy.</p>
-        <form onSubmit={onSubmit}>
+        <form onSubmit={onSubmit} noValidate>
           <Input label="Display name" value={form.displayName} onChange={(e) => setForm({ ...form, displayName: e.target.value })} placeholder="Rafi Ahmed" required />
           <Input label="Username" value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value.toLowerCase() })} placeholder="rafi_ahmed" required minLength={3} maxLength={24} />
           <Input label="Email" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required autoComplete="email" />
