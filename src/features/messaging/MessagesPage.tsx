@@ -59,11 +59,13 @@ export function MessagesPage() {
 
   const loadConvs = useCallback(async () => {
     if (!me) return;
-    const { data } = await supabase
-      .from('conversations')
-      .select('*')
-      .or(`user_a.eq.${me.id},user_b.eq.${me.id}`)
-      .order('created_at', { ascending: false });
+    try {
+      const { data, error } = await supabase
+        .from('conversations')
+        .select('*')
+        .or(`user_a.eq.${me.id},user_b.eq.${me.id}`)
+        .order('created_at', { ascending: false });
+      if (error) { console.error('loadConvs error:', error.message); return; }
     const rows = (data as Conversation[]) || [];
     const enriched = await Promise.all(rows.map(async (c) => {
       const otherId = c.user_a === me.id ? c.user_b : c.user_a;
@@ -86,6 +88,10 @@ export function MessagesPage() {
     enriched.sort((a, b) => new Date(b.last_message?.created_at || b.created_at).getTime() - new Date(a.last_message?.created_at || a.created_at).getTime());
     setConvs(enriched);
     setLoading(false);
+    } catch (e) {
+      console.error('loadConvs failed:', e);
+      setLoading(false);
+    }
   }, [me]);
 
   useEffect(() => { loadConvs(); loadFriends(); }, [loadConvs, loadFriends]);
@@ -99,13 +105,14 @@ export function MessagesPage() {
     try {
       const { peerId, callType } = JSON.parse(raw);
       if (!peerId) return;
-      // fetch caller profile
+      // fetch caller profile and open chat
       supabase.from('profiles').select('*').eq('id', peerId).single().then(({ data: caller }) => {
         if (caller) void startChatByProfile(caller as Profile);
       });
       setCall({ active: true, type: callType === 'video' ? 'video' : 'audio', status: 'ringing', peerId });
-      // auto-accept after chat is loaded
-      setTimeout(() => { void acceptCall(); }, 3000);
+      // auto-accept after component is fully mounted and chat loaded
+      const timer = setTimeout(() => { void acceptCall(); }, 4000);
+      return () => clearTimeout(timer);
     } catch { /* ignore */ }
   }, [me?.id]);
 
@@ -114,6 +121,16 @@ export function MessagesPage() {
     if (u && me) void startChatByUsername(u);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params, me]);
+
+  // Restore active conversation from URL on mount
+  useEffect(() => {
+    if (!me || convs.length === 0) return;
+    const chatId = params.get('chat');
+    if (chatId && !active) {
+      const c = convs.find((x) => x.id === chatId);
+      if (c) setActive(c);
+    }
+  }, [convs, me]);
 
   async function loadMessages(conv: Conversation) {
     const { data } = await supabase
@@ -155,6 +172,11 @@ export function MessagesPage() {
   function openConv(c: Conversation) {
     setActive(c);
     setSearchOpen(false);
+    // Update URL to persist active conversation
+    const url = new URL(window.location.href);
+    url.searchParams.set('chat', c.id);
+    url.searchParams.delete('user');
+    window.history.replaceState({}, '', url.toString());
   }
 
   async function startChat(username: string) {
@@ -194,7 +216,13 @@ export function MessagesPage() {
     setSearchOpen(false);
     setNewChatUser('');
     void loadConvs();
-    if (conv) setActive({ ...(conv as Conversation), other: p });
+    if (conv) {
+      setActive({ ...(conv as Conversation), other: p });
+      const url = new URL(window.location.href);
+      url.searchParams.set('chat', (conv as Conversation).id);
+      url.searchParams.delete('user');
+      window.history.replaceState({}, '', url.toString());
+    }
   }
 
   async function send(e: React.FormEvent) {
