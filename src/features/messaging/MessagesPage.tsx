@@ -554,12 +554,23 @@ export function MessagesPage() {
   }
 
   function endCall() {
-    if (call.peerId && callChannelRef.current) {
-      void callChannelRef.current.send({
-        type: 'broadcast',
-        event: 'end',
-        payload: { from: me?.id, to: call.peerId },
-      });
+    if (call.peerId) {
+      const evt = call.status === 'connected' ? 'end' : 'cancel';
+      if (callChannelRef.current) {
+        void callChannelRef.current.send({
+          type: 'broadcast',
+          event: evt,
+          payload: { from: me?.id, to: call.peerId },
+        });
+      } else {
+        // notify via inbox
+        const inbox = supabase.channel(`inbox_${call.peerId}`);
+        void inbox.subscribe();
+        setTimeout(() => {
+          void inbox.send({ type: 'broadcast', event: evt, payload: { from: me?.id, to: call.peerId } });
+          setTimeout(() => { void supabase.removeChannel(inbox); }, 400);
+        }, 200);
+      }
     }
     setCall((c) => ({ ...c, status: 'ended', active: false }));
     cleanupCall();
@@ -595,8 +606,22 @@ export function MessagesPage() {
     const ch = supabase.channel(`inbox_${me.id}`);
     ch.on('broadcast', { event: 'reject' }, ({ payload }) => {
       if (payload.to !== me.id) return;
-      if (callRef.current.status === 'calling') {
+      if (callRef.current.status === 'calling' || callRef.current.status === 'ringing') {
         setCall((c) => ({ ...c, status: 'rejected', active: false }));
+        cleanupCall();
+      }
+    });
+    ch.on('broadcast', { event: 'cancel' }, ({ payload }) => {
+      if (payload.to !== me.id) return;
+      if (callRef.current.active) {
+        setCall((c) => ({ ...c, status: 'ended', active: false }));
+        cleanupCall();
+      }
+    });
+    ch.on('broadcast', { event: 'missed' }, ({ payload }) => {
+      if (payload.to !== me.id) return;
+      if (callRef.current.status === 'calling') {
+        setCall((c) => ({ ...c, status: 'missed', active: false }));
         cleanupCall();
       }
     });
