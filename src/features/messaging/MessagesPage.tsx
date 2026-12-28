@@ -105,7 +105,7 @@ export function MessagesPage() {
       });
       setCall({ active: true, type: callType === 'video' ? 'video' : 'audio', status: 'ringing', peerId });
       // auto-accept after chat is loaded
-      setTimeout(() => { void acceptCall(); }, 2000);
+      setTimeout(() => { void acceptCall(); }, 3000);
     } catch { /* ignore */ }
   }, [me?.id]);
 
@@ -259,6 +259,7 @@ export function MessagesPage() {
   const pendingIceRef = useRef<RTCIceCandidateInit[]>([]);
   const remoteDescSetRef = useRef(false);
   const offerSentRef = useRef(false);
+  const offerRetryTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const remoteAudioRef = useRef<HTMLAudioElement>(null);
 
   async function getMedia(video: boolean) {
@@ -342,6 +343,7 @@ export function MessagesPage() {
     pendingIceRef.current = [];
     remoteDescSetRef.current = false;
     offerSentRef.current = false;
+    if (offerRetryTimerRef.current) { clearInterval(offerRetryTimerRef.current); offerRetryTimerRef.current = null; }
     if (remoteAudioRef.current) remoteAudioRef.current.srcObject = null;
     if (callChannelRef.current) {
       void supabase.removeChannel(callChannelRef.current);
@@ -440,6 +442,31 @@ export function MessagesPage() {
           setTimeout(() => { void supabase.removeChannel(inbox2); }, 400);
         }, 250);
       }, 2000);
+
+      // offer retry: if no answer received within 6s, re-send offer
+      if (offerRetryTimerRef.current) clearInterval(offerRetryTimerRef.current);
+      offerRetryTimerRef.current = setInterval(() => {
+        if (!callRef.current.active || callRef.current.status === 'connected' || remoteDescSetRef.current) {
+          if (offerRetryTimerRef.current) clearInterval(offerRetryTimerRef.current);
+          offerRetryTimerRef.current = null;
+          return;
+        }
+        if (offerSentRef.current && pcRef.current) {
+          // re-send the offer
+          const pc = pcRef.current;
+          void pc.createOffer().then(async (offer) => {
+            await pc.setLocalDescription(offer);
+            if (callChannelRef.current) {
+              void callChannelRef.current.send({
+                type: 'broadcast',
+                event: 'offer',
+                payload: { from: me.id, to: peerId, sdp: offer, callType: type },
+              });
+              console.log('[call] offer re-sent (retry)');
+            }
+          }).catch((e) => console.warn('offer retry error', e));
+        }
+      }, 6000);
     } catch (err) {
       console.error('startCall error', err);
       setSendError('Could not access mic/camera. Check permissions.');
@@ -449,13 +476,16 @@ export function MessagesPage() {
   }
 
   async function acceptCall() {
-    if (!me || !call.peerId) return;
-    const peerId = call.peerId;
+    const cur = callRef.current;
+    if (!me || !cur.peerId) return;
+    const peerId = cur.peerId;
+    const callType = cur.type;
     setSendError(null);
     pendingIceRef.current = [];
     remoteDescSetRef.current = false;
+    offerSentRef.current = false;
     try {
-      const stream = await getMedia(call.type === 'video');
+      const stream = await getMedia(callType === 'video');
       setLocalStream(stream);
 
       const pc = new RTCPeerConnection(RTC_CONFIG);
@@ -509,8 +539,11 @@ export function MessagesPage() {
           event: 'ready',
           payload: { from: me.id, to: peerId },
         });
-      }, 1500);
-      void ch.send({ type: 'broadcast', event: 'ready', payload: { from: me.id, to: peerId } });
+      }, 1000);
+      // initial ready after subscription is established
+      setTimeout(() => {
+        void ch.send({ type: 'broadcast', event: 'ready', payload: { from: me.id, to: peerId } });
+      }, 500);
 
       setCall((c) => ({ ...c, status: 'connecting' })); // wait for actual ice connected
     } catch (err) {
