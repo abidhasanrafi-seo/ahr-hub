@@ -17,7 +17,7 @@ export function LoginPage() {
     setError(null);
     const emailTrimmed = email.trim();
     if (!emailTrimmed) return setError('Email is required');
-    if (!/^[^\\s@]+@[^\\s@]+$/.test(emailTrimmed)) return setError('Please enter a valid email address');
+    if (!emailTrimmed.includes('@') || emailTrimmed.indexOf('@') === 0 || emailTrimmed.indexOf('@') === emailTrimmed.length - 1) return setError('Please enter a valid email address');
     if (!password) return setError('Password is required');
     setLoading(true);
     try {

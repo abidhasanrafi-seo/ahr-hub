@@ -19,7 +19,7 @@ export function SignupPage() {
     if (!form.username.trim()) return setError('Username is required');
     const emailTrimmed = form.email.trim();
     if (!emailTrimmed) return setError('Email is required');
-    if (!/^[^\\s@]+@[^\\s@]+$/.test(emailTrimmed)) return setError('Please enter a valid email address');
+    if (!emailTrimmed.includes('@') || emailTrimmed.indexOf('@') === 0 || emailTrimmed.indexOf('@') === emailTrimmed.length - 1) return setError('Please enter a valid email address');
     const uErr = validateUsername(form.username.toLowerCase());
     if (uErr) return setError(uErr);
     const pErr = validatePassword(form.password);
